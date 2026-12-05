@@ -36,17 +36,17 @@ This project does not write `Order` records during checkout initiation. Customer
 
 ## Deployment notes for sirdavidshop.sirdavid.site
 
-- Set `SITE_URL=https://sirdavidshop.sirdavid.site`
-- Enable HTTPS and keep `DJANGO_SECURE_SSL_REDIRECT=True`
-- Point Paystack callback URL to `https://sirdavidshop.sirdavid.site/payments/callback/`
-- Point Paystack webhook URL to `https://sirdavidshop.sirdavid.site/payments/webhook/`
+The store runs on Cloudflare: a Worker in front of a Cloudflare Container built from `Dockerfile`
+(Django under gunicorn, with the React storefront built inside the image). Setup, secrets and
+deploys are described in [`cloudflare/README.md`](cloudflare/README.md).
+
+- `SITE_URL` is `https://sirdavidshop.sirdavid.site`
+- Paystack callback URL: `https://sirdavidshop.sirdavid.site/payments/callback/`
+- Paystack webhook URL: `https://sirdavidshop.sirdavid.site/payments/webhook/`
 - Replace `.well-known/apple-developer-merchantid-domain-association` with the real Apple Pay verification file
-- Run `python manage.py collectstatic` during deployment
-- Use Supabase Postgres in production by setting `DATABASE_URL` to the transaction pooler URL on port `6543`
-- Set `POSTGRES_SSLMODE=require`
-- Set `POSTGRES_DISABLE_PREPARED_STATEMENTS=True`
-- Set `DJANGO_DEBUG=False` in Vercel
-- Run `python manage.py migrate` against the Supabase database after deploy
+- The database is Supabase Postgres: `DATABASE_URL` is the transaction pooler URL on port `6543`,
+  with `POSTGRES_SSLMODE=require` and `POSTGRES_DISABLE_PREPARED_STATEMENTS=True`
+- Run `python manage.py migrate` against the Supabase database when a change adds migrations
 
 ## Admin workflow
 

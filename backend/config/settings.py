@@ -167,6 +167,11 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 FRONTEND_BUILD_DIR = BASE_DIR / "frontend" / "dist"
 FRONTEND_TEMPLATE_FILE = BASE_DIR / "templates" / "react_storefront.html"
+# The admin portal's Supabase settings, handed to the React app when the page is served (see
+# core.views.react_storefront) so the image can be built without them. Both are public values;
+# the VITE_ names match the ones the frontend build used on Vercel.
+STOREFRONT_SUPABASE_PROJECT_ID = os.environ.get("VITE_SUPABASE_PROJECT_ID", "").strip()
+STOREFRONT_SUPABASE_ANON_KEY = os.environ.get("VITE_SUPABASE_ANON_KEY", "").strip()
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -174,7 +179,9 @@ LOGIN_REDIRECT_URL = "orders:history"
 LOGOUT_REDIRECT_URL = "core:home"
 LOGIN_URL = "accounts:login"
 
-SESSION_ENGINE = (
+# Cloudflare sets DJANGO_SESSION_ENGINE to signed cookies (see cloudflare/src/index.ts), so
+# sessions and carts started on Vercel carry over and nothing is written to a session table.
+SESSION_ENGINE = os.environ.get("DJANGO_SESSION_ENGINE") or (
     "django.contrib.sessions.backends.signed_cookies"
     if IS_VERCEL
     else "django.contrib.sessions.backends.db"
