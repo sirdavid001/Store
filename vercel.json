@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": false
+  },
   "framework": null,
   "buildCommand": "npm ci --prefix frontend && npm run build --prefix frontend && python3 scripts/prepare_frontend_bundle.py && DATABASE_URL=sqlite:////tmp/vercel-build.sqlite3 python3 manage.py collectstatic --noinput && mkdir -p public",
   "outputDirectory": "public",

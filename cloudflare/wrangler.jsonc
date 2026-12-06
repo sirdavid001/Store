@@ -1,0 +1,42 @@
+// Sirdavid Multi-Store on Cloudflare Workers + Containers. Deployed by
+// ../.github/workflows/cloudflare.yml (or `npm run deploy` here, with Docker running).
+// See README.md here for the setup.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sirdavid-store",
+  // Cloudflare account "sirdavid" (an ID, not a secret)
+  "account_id": "501c764405cbc0d90fee9fd17318900a",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // the Django app (../Dockerfile, built with the repository root as context)
+  "containers": [
+    {
+      "class_name": "StoreContainer",
+      "image": "../Dockerfile",
+      "instance_type": "basic",
+      "max_instances": 2
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "StoreContainer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StoreContainer"] }],
+
+  // Deploys leave variables added in the dashboard alone. The app's settings (DATABASE_URL,
+  // DJANGO_SECRET_KEY, Paystack keys...) are Secrets, which deploys never touch or print.
+  "keep_vars": true,
+  "vars": {
+    // Django accepts this hostname too, so the store can be checked before DNS points here
+    "WORKERS_DEV_HOST": "sirdavid-store.itssirdavid.workers.dev"
+  },
+
+  // The store's address. Cloudflare creates its DNS record and certificate on deploy (the old
+  // record pointing at Vercel was replaced). sirdavid.site and www.sirdavid.site belong to the
+  // portfolio Worker `sirdavid-portfolio`; don't add them here.
+  "routes": [{ "pattern": "sirdavidshop.sirdavid.site", "custom_domain": true }],
+  "workers_dev": true,
+  // Django only accepts the custom domain and the workers.dev hostname above
+  "preview_urls": false
+}

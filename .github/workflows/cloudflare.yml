@@ -1,0 +1,140 @@
+# Builds and checks the Cloudflare Containers deployment on GitHub's runners (fast network,
+# Docker included), and deploys it to Cloudflare when run by hand with "deploy" ticked.
+# See cloudflare/README.md.
+name: Cloudflare container
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to Cloudflare after the checks pass
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Test, build and smoke-test the container
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run the Django tests
+        run: |
+          pip install -r requirements.txt
+          python manage.py test core catalog cart checkout orders payments accounts
+
+      - name: Build the app image (linux/amd64, as Cloudflare runs it)
+        run: docker build --platform linux/amd64 -t sirdavid-store:ci .
+
+      - name: Start the container with a throwaway database
+        run: |
+          set -euo pipefail
+          # the settings the Worker gives the container (cloudflare/src/index.ts), with SQLite
+          docker run -d --name app -p 8080:8080 \
+            -e DJANGO_SECRET_KEY=ci-only-throwaway-key-not-used-anywhere-else-0000 \
+            -e DJANGO_DEBUG=False \
+            -e DJANGO_LOG_TO_FILE=False \
+            -e DJANGO_SESSION_ENGINE=django.contrib.sessions.backends.signed_cookies \
+            -e DATABASE_URL=sqlite:////tmp/ci.sqlite3 \
+            -e SITE_URL=https://sirdavidshop.sirdavid.site \
+            -e DJANGO_ALLOWED_HOSTS=sirdavidshop.sirdavid.site,sirdavid-store.itssirdavid.workers.dev \
+            -e VITE_SUPABASE_PROJECT_ID=ci-project \
+            -e VITE_SUPABASE_ANON_KEY=ci-anon-key \
+            sirdavid-store:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/_health; then echo; break; fi
+            sleep 1
+          done
+          docker exec app python manage.py migrate --noinput
+          docker exec app python manage.py seed_store
+
+      - name: Smoke-test the running container
+        run: |
+          set -euo pipefail
+          base=http://localhost:8080
+          site=(-H 'X-Forwarded-Host: sirdavidshop.sirdavid.site' -H 'X-Forwarded-Proto: https')
+          expect() {
+            local want="$1" path="$2"; shift 2
+            local got
+            got=$(curl -sS -o /dev/null -w '%{http_code}' "$@" "$base$path")
+            echo "$path -> $got"
+            test "$got" = "$want" || { echo "expected $want"; exit 1; }
+          }
+          expect 200 / "${site[@]}"
+          expect 200 /shop/ "${site[@]}"
+          expect 200 /cart "${site[@]}"
+          expect 200 /secure-admin-portal-xyz/ "${site[@]}"
+          expect 200 /session/status/ "${site[@]}"
+          expect 200 /shop/api/products/ "${site[@]}"
+          expect 200 /admin/login/ "${site[@]}"
+          expect 200 /.well-known/apple-developer-merchantid-domain-association "${site[@]}"
+          expect 200 / -H 'X-Forwarded-Host: sirdavid-store.itssirdavid.workers.dev' -H 'X-Forwarded-Proto: https'
+          # plain http goes to https, and hosts that aren't the store's are refused
+          expect 301 /shop/ -H 'X-Forwarded-Host: sirdavidshop.sirdavid.site' -H 'X-Forwarded-Proto: http'
+          expect 400 / -H 'X-Forwarded-Host: evil.example' -H 'X-Forwarded-Proto: https'
+
+          page=$(curl -fsS "${site[@]}" "$base/")
+          grep -q '__SIRDAVID_RUNTIME_CONFIG__={"supabaseProjectId": "ci-project"' <<<"$page" \
+            || { echo "storefront page is missing the runtime config"; exit 1; }
+          for asset in $(grep -oE '/static/frontend-assets/assets/[^"]+\.(js|css)' <<<"$page" | sort -u); do
+            expect 200 "$asset" "${site[@]}"
+          done
+          curl -fsS "${site[@]}" "$base/shop/api/products/" | head -c 300; echo
+          docker image ls sirdavid-store:ci --format 'image size: {{.Size}}'
+
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -n 80
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check the Worker (types and a dry-run build)
+        working-directory: cloudflare
+        run: |
+          npm install --no-audit --no-fund
+          npx wrangler --version
+          npx wrangler types
+          npx tsc --noEmit
+          npx wrangler deploy --dry-run --outdir dist
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: wrangler deploy
+        working-directory: cloudflare
+        env:
+          # the account ID is in wrangler.jsonc
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN secret to this repository first (see cloudflare/README.md)"
+            exit 1
+          fi
+          npm install --no-audit --no-fund
+          npx wrangler deploy

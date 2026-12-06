@@ -1,3 +1,5 @@
+import json
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -146,12 +148,36 @@ def react_storefront(request):
             status=503,
         )
 
-    response = HttpResponse(
-        FRONTEND_TEMPLATE_FILE.read_text(encoding="utf-8"),
-        content_type="text/html; charset=utf-8",
-    )
+    page = FRONTEND_TEMPLATE_FILE.read_text(encoding="utf-8")
+    config_script = storefront_runtime_config_script()
+    if config_script:
+        if "</head>" in page:
+            page = page.replace("</head>", f"{config_script}</head>", 1)
+        else:
+            page = config_script + page
+
+    response = HttpResponse(page, content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"
     return response
+
+
+def storefront_runtime_config_script():
+    """Settings the React app reads at load time (frontend/src/app/lib/supabase-config.ts)."""
+    config = {
+        "supabaseProjectId": settings.STOREFRONT_SUPABASE_PROJECT_ID,
+        "supabaseAnonKey": settings.STOREFRONT_SUPABASE_ANON_KEY,
+    }
+    config = {key: value for key, value in config.items() if value}
+    if not config:
+        return ""
+    # escaped like Django's json_script, so a value can't close the <script> element
+    payload = (
+        json.dumps(config)
+        .replace("<", "\\u003C")
+        .replace(">", "\\u003E")
+        .replace("&", "\\u0026")
+    )
+    return f"<script>window.__SIRDAVID_RUNTIME_CONFIG__={payload};</script>"
 
 
 def staff_portal(request):
