@@ -4,6 +4,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sirdavid-store",
+  // Cloudflare account "sirdavid" (an ID, not a secret)
+  "account_id": "501c764405cbc0d90fee9fd17318900a",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },

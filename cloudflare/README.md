@@ -64,11 +64,10 @@ or in the dashboard: Workers & Pages → `sirdavid-store` → Settings → Varia
 `.github/workflows/cloudflare.yml` runs on every pull request and push to `main`: the Django
 tests, the image build, a smoke test of the running container, and a dry run of the Worker.
 
-To deploy, the repository needs two Actions secrets (Settings → Secrets and variables → Actions):
-
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token from the **Edit Cloudflare Workers** template,
-  plus **Account → Containers → Edit**
-- `CLOUDFLARE_ACCOUNT_ID`: shown on the Workers & Pages overview page (account "sirdavid")
+To deploy, the repository needs one Actions secret (Settings → Secrets and variables → Actions),
+`CLOUDFLARE_API_TOKEN`: a Cloudflare API token from the **Edit Cloudflare Workers** template, plus
+**Account → Containers → Edit** and **Zone → DNS → Edit** for `sirdavid.site` (so the deploy can
+attach the custom domain). The account ID is in `wrangler.jsonc`.
 
 Then Actions → **Cloudflare container** → Run workflow, with **deploy** ticked
 (`gh workflow run cloudflare.yml --ref main -f deploy=true`).
