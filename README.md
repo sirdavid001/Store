@@ -50,6 +50,10 @@ deploys are described in [`cloudflare/README.md`](cloudflare/README.md).
 
 ## Admin workflow
 
+- Products added in the admin portal (`/secure-admin-portal-xyz/`) show in the storefront and can be bought.
+  The portal saves them through a Supabase Edge Function into the `kv_store_bda4aae5` table, and
+  Django reads them from there (`backend/catalog/admin_portal.py`). Products saved without a stock
+  count are treated as having `ADMIN_PORTAL_DEFAULT_STOCK` (10) in stock.
 - Use `/admin/` for secure catalog and order management
 - Use `/dashboard/` for a lightweight operations view
 - Update order statuses from the admin to trigger customer status emails

@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
+from catalog import admin_portal
 from catalog.models import Product
 
 from .storefront_catalog import STOREFRONT_PRODUCT_CATALOG, STOREFRONT_SHIPPING_FEE_USD
@@ -99,6 +100,10 @@ def resolve_storefront_product(product_id):
             "price_usd": quantize_money(product.price),
             "stock": product.stock_quantity,
         }
+
+    portal_product = admin_portal.get_active_product(product_id)
+    if portal_product:
+        return admin_portal.checkout_snapshot(portal_product)
 
     snapshot = STOREFRONT_PRODUCT_CATALOG.get(product_id)
     if snapshot:
