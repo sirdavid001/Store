@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.views import View
 from django.views.generic import DetailView, ListView
 
+from . import admin_portal
 from .models import Category, Product
 
 
@@ -46,14 +47,19 @@ def _serialize_storefront_product(request, product):
 
 class StorefrontProductFeedView(View):
     def get(self, request):
+        # the admin portal's products first (newest first), then Django's own catalog
+        feed = [admin_portal.storefront_payload(product) for product in admin_portal.active_products()]
+        seen = {item["id"] for item in feed}
         products = (
             Product.objects.filter(is_active=True)
             .select_related("category")
             .prefetch_related("specifications")
         )
-        return JsonResponse(
-            {"products": [_serialize_storefront_product(request, product) for product in products]}
-        )
+        for product in products:
+            item = _serialize_storefront_product(request, product)
+            if item["id"] not in seen:
+                feed.append(item)
+        return JsonResponse({"products": feed})
 
 
 class ProductListView(ListView):

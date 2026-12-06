@@ -217,6 +217,9 @@ APPLE_PAY_ASSOCIATION_FILE = (
     BASE_DIR / ".well-known" / "apple-developer-merchantid-domain-association"
 )
 
+# Stock assumed for admin-portal products saved without a stock count (catalog/admin_portal.py)
+ADMIN_PORTAL_DEFAULT_STOCK = int(os.environ.get("ADMIN_PORTAL_DEFAULT_STOCK", "10"))
+
 CART_TAX_RATE = Decimal(os.environ.get("CART_TAX_RATE", "0.075"))
 CART_SHIPPING_FEE = Decimal(os.environ.get("CART_SHIPPING_FEE", "3500"))
 CART_FREE_SHIPPING_THRESHOLD = Decimal(
